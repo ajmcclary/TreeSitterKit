@@ -3,6 +3,19 @@
 All notable changes to TreeSitterKit are documented here. This project adheres
 to [Semantic Versioning](https://semver.org).
 
+## 0.3.3 — 2026-11-30
+
+### Changed
+
+- **Platform floor lowered from macOS 27 / iOS 27 to macOS 14 / iOS 17.** The
+  27 floor came from the workspace-wide Swift 6 migration, not from anything
+  the bindings or the vendored grammars need. tvOS, watchOS and visionOS stay
+  at 27.0. No source change and no public API change.
+- **`LanguageKit` lower bound raised to `.upToNextMinor(from: "0.2.1")`.**
+  0.2.1 is the first LanguageKit release with the macOS 14 / iOS 17 floor;
+  SwiftPM rejects a dependency whose floor is above the consumer's, so 0.2.0
+  can no longer satisfy this package. `SwiftTreeSitter` stays `exact: "0.8.0"`.
+
 ## 0.3.2 — 2026-11-13
 
 This release remediates the 2026-11-12 full review.
