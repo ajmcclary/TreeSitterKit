@@ -37,15 +37,20 @@ func vendoredGrammar(_ name: String, scanner: Bool = true) -> Target {
 
 let package = Package(
     name: "TreeSitterKit",
-    // Floor: raised from macOS 10.15 / iOS 13 to macOS 27.0 / iOS 27.0 by the
-    // workspace-wide Swift 6 language-mode migration (toolchain: Apple Swift 6.4,
-    // Xcode 27.0). SwiftTreeSitter 0.8.0 and the vendored grammar C targets impose
-    // no floor of their own; this floor is the workspace's, not a technical
-    // minimum of the bindings. The string form is used deliberately —
-    // `.macOS(.v27)` requires swift-tools-version 6.4 and this manifest is 6.3.
+    // Floor: macOS 14 / iOS 17. The workspace-wide Swift 6 language-mode
+    // migration had raised both to 27.0 (from macOS 10.15 / iOS 13); that was
+    // the workspace's default, not a technical minimum of the bindings, and a
+    // consumer cannot declare a floor below a dependency's. SwiftTreeSitter
+    // 0.8.0 and the vendored grammar C targets impose no floor of their own,
+    // and LanguageKit 0.2.1 declares macOS 14 / iOS 17. Both are backed by a
+    // build at the declared deployment target (`swift test` for macOS,
+    // `xcodebuild -destination 'generic/platform=iOS'` for iOS).
     //
-    // tvOS, watchOS and visionOS are RETAINED, each raised to 27.0 and each
-    // backed by a clean build rather than by inheritance from the old floors:
+    // tvOS, watchOS and visionOS are RETAINED at 27.0, unchanged by the
+    // macOS / iOS lowering. The string form is used for them deliberately —
+    // `.tvOS(.v27)` requires swift-tools-version 6.4 and this manifest is 6.3.
+    // Each was backed by a clean build rather than by inheritance from the old
+    // floors:
     //
     //   xcodebuild -scheme TreeSitterKit-Package \
     //     -destination 'generic/platform=<tvOS|watchOS|visionOS>' build
@@ -61,8 +66,8 @@ let package = Package(
     // Nothing here is macOS-specific, which is why the non-Apple-desktop
     // platforms survive the floor raise intact.
     platforms: [
-        .macOS("27.0"),
-        .iOS("27.0"),
+        .macOS(.v14),
+        .iOS(.v17),
         .tvOS("27.0"),
         .watchOS("27.0"),
         .visionOS("27.0"),
@@ -76,9 +81,10 @@ let package = Package(
         .library(name: "TreeSitterTestSupport", targets: ["TreeSitterTestSupport"]),
     ],
     dependencies: [
-        // LanguageKit 0.2.0 is the first release carrying the macOS 27 floor; the
-        // previous `.upToNextMinor(from: "0.1.0")` range (< 0.2.0) cannot resolve it.
-        .package(url: "https://github.com/ajmcclary/LanguageKit.git", .upToNextMinor(from: "0.2.0")),
+        // LanguageKit 0.2.1 is the first release with the macOS 14 / iOS 17 floor.
+        // 0.2.0 declares macOS 27 / iOS 27, which SwiftPM rejects beneath this
+        // package's lower floor, so the lower bound must name 0.2.1.
+        .package(url: "https://github.com/ajmcclary/LanguageKit.git", .upToNextMinor(from: "0.2.1")),
         // Pinned exactly as RepoPrompt pins it (the proven implementation this
         // package was extracted from). Upgrading to the maintained
         // tree-sitter/swift-tree-sitter upstream is a deliberate, separate change.

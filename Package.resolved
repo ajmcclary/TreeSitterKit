@@ -1,13 +1,13 @@
 {
-  "originHash" : "218d9b7c7561ca0f2608f2adb884cc0393befc37acc23d22331465f8e7159a40",
+  "originHash" : "1ce0efc422ac5b7b3cf55d60f4c42c470e69366f390ed5ffccd2eb76c9cd6a26",
   "pins" : [
     {
       "identity" : "languagekit",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/ajmcclary/LanguageKit.git",
       "state" : {
-        "revision" : "7dae239a730b0bc604ea151b56fbec5a078e1fb0",
-        "version" : "0.2.0"
+        "revision" : "a365a44cefcd1e6394e84afe4813eb3f526afe20",
+        "version" : "0.2.1"
       }
     },
     {
