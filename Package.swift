@@ -22,7 +22,13 @@ let swiftSettings: [SwiftSetting] = [
 /// external scanner), the private `src/tree_sitter/*.h` headers reached via a
 /// `src` header search path, and the public binding header under `include/`.
 /// The preserved upstream `LICENSE` is excluded from compilation.
-func vendoredGrammar(_ name: String, scanner: Bool = true) -> Target {
+///
+/// `disabledWarnings` silences named clang warnings that the upstream sources
+/// raise, since those sources must stay byte-identical (see
+/// `Sources/Grammars/VENDORED.md`). `.disableWarning` is not an unsafe flag,
+/// so the package stays consumable by version; SwiftPM and Xcode already
+/// suppress all warnings in a dependency resolved by URL.
+func vendoredGrammar(_ name: String, scanner: Bool = true, disabledWarnings: [String] = []) -> Target {
     var sources = ["src/parser.c"]
     if scanner { sources.append("src/scanner.c") }
     return .target(
@@ -31,7 +37,7 @@ func vendoredGrammar(_ name: String, scanner: Bool = true) -> Target {
         exclude: ["LICENSE"],
         sources: sources,
         publicHeadersPath: "include",
-        cSettings: [.headerSearchPath("src")]
+        cSettings: [.headerSearchPath("src")] + disabledWarnings.map { .disableWarning($0) }
     )
 }
 
@@ -126,8 +132,10 @@ let package = Package(
         vendoredGrammar("TreeSitterJava", scanner: false),
         vendoredGrammar("TreeSitterJavaScript"),
         vendoredGrammar("TreeSitterPHP"),
-        vendoredGrammar("TreeSitterPython"),
-        vendoredGrammar("TreeSitterRuby"),
+        // Upstream scanner.c: size_t stored into 32-bit fields (serialize/deserialize).
+        vendoredGrammar("TreeSitterPython", disabledWarnings: ["shorten-64-to-32"]),
+        // Upstream scanner.c: unparenthesized `&&` inside `||`.
+        vendoredGrammar("TreeSitterRuby", disabledWarnings: ["logical-op-parentheses"]),
         vendoredGrammar("TreeSitterRust"),
         vendoredGrammar("TreeSitterSwift"),
         // TypeScript and TSX keep their upstream nested layout because their
