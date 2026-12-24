@@ -134,6 +134,21 @@ import TreeSitterDiagnostics
         #expect(!(try await parser.codeMapCaptures(in: content, language: .swift)).isEmpty)
     }
 
+    @Test func highlightLineLimitIsInclusiveAndNotAnOversizeReason() async throws {
+        var limits = SyntaxInputLimits.standard
+        limits.highlightMaxLineCount = 2
+        let parser = try SyntaxParser.standard(limits: limits)
+
+        let atLimit = "func f() {}\nfunc g() {}"
+        #expect(!(try await parser.captures(in: atLimit, language: .swift)).isEmpty)
+
+        // The trailing line break starts a third line.
+        let overLimit = atLimit + "\n"
+        #expect(try await parser.captures(in: overLimit, language: .swift).isEmpty)
+        #expect(parser.oversizeReason(for: overLimit) == nil)
+        #expect(!(try await parser.codeMapCaptures(in: overLimit, language: .swift)).isEmpty)
+    }
+
     @Test func oversizeContentReturnsEmptyCapturesNotErrors() async throws {
         let parser = try SyntaxParser.standard()
         let content = String(repeating: "let x = 1\n", count: 26_000)

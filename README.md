@@ -74,6 +74,44 @@ Unsupported languages throw the typed error
 captures / `nil` summaries rather than erroring; ask
 `parser.oversizeReason(for:)` why.
 
+### Limits and capture ranges
+
+Limits are inclusive, and each has its own unit: lines, UTF-16 code units, or
+UTF-8 bytes. Capture ranges are UTF-16 offsets into the exact string you parsed.
+
+```swift
+import Foundation
+import TreeSitterCore
+import TreeSitterStandardLanguages
+
+let source = "// 👋\nfunc grüße() {}" // 21 UTF-16 code units, 25 UTF-8 bytes
+var limits = SyntaxInputLimits.standard
+limits.maxUTF16Length = 21
+let parser = try SyntaxParser.standard(limits: limits)
+
+// Exactly at the limit: parsed.
+let captures = try await parser.codeMapCaptures(in: source, language: .swift)
+for capture in captures where capture.name == "swift.function.name" {
+    if let range = Range(capture.range, in: source) {
+        print(capture.range.location, capture.range.length, source[range]) // 11 5 grüße
+    }
+}
+
+// One code unit over: refused without an error.
+let longer = source + "\n"
+print(try await parser.codeMapCaptures(in: longer, language: .swift).isEmpty) // true
+print(parser.oversizeReason(for: longer)!) // UTF-16 length 22 exceeded limit 21
+```
+
+- `captures(in:language:)` also returns `[]` above
+  `limits.highlightMaxLineCount` (5,000 lines by default).
+  `oversizeReason(for:)` does not report that highlight-only limit.
+- `Range(_:in:)` can return `nil` when a capture ends inside a CRLF line break,
+  so do not force-unwrap it. `(source as NSString).substring(with:)` accepts any
+  capture range.
+- The default thresholds are an editor's trade-off, not parser constraints.
+  The `TreeSitterDiagnostics` methods do not apply them.
+
 ## Concurrency model
 
 `SyntaxParser` is an actor: all tree-sitter work (parsers, compiled queries,

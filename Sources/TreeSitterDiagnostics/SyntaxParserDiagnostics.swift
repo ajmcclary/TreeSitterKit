@@ -18,6 +18,9 @@ import SwiftTreeSitter
 /// `TreeSitterStandardLanguages`) gives you parsing, captures, summaries,
 /// capabilities, limits, and errors — but not this debug API. Import
 /// `TreeSitterDiagnostics` to opt in.
+///
+/// These methods do not apply the parser's ``SyntaxInputLimits``. Check
+/// ``SyntaxParser/oversizeReason(for:)`` first if the content may be large.
 public extension SyntaxParser {
     /// Compiles an ad-hoc query against the language's grammar, throwing on
     /// failure. Useful for validating query text in tests and tooling.
@@ -42,6 +45,9 @@ public extension SyntaxParser {
 
     /// Parses content and runs an ad-hoc query, returning all matches'
     /// captures with text previews (RepoPrompt's `debugRunQuery`).
+    ///
+    /// Matches are structural: predicates such as `#eq?` are not evaluated, so
+    /// a query can report more here than the same query registered with a parser.
     func runQuery(_ querySource: String, on content: String, language: LanguageID) throws -> SyntaxQueryRun {
         let registration = try registration(for: language)
         let grammar = try grammarLanguage(for: registration)
