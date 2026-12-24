@@ -71,6 +71,38 @@ import TreeSitterStandardLanguages
         }
     }
 
+    /// Mirrors the README's "Limits and capture ranges" example.
+    @Test func multiByteCaptureAtExactLimitMapsBackToSource() async throws {
+        let source = "// 👋\nfunc grüße() {}"
+        #expect(source.utf16.count == 21)
+        #expect(source.utf8.count == 25)
+        var limits = SyntaxInputLimits.standard
+        limits.maxUTF16Length = 21
+        limits.maxUTF8ByteCount = 25
+        let parser = try SyntaxParser.standard(limits: limits)
+
+        // Exactly at both limits. A UTF-8 offset would put the name at 13.
+        #expect(parser.oversizeReason(for: source) == nil)
+        let captures = try await parser.codeMapCaptures(in: source, language: .swift)
+        let name = try #require(captures.first { $0.name == "swift.function.name" })
+        #expect(name.range == NSRange(location: 11, length: 5))
+        let range = try #require(Range(name.range, in: source))
+        #expect(source[range] == "grüße")
+
+        // One UTF-16 code unit over, with room left in the UTF-8 limit.
+        limits.maxUTF8ByteCount = 26
+        let roomier = try SyntaxParser.standard(limits: limits)
+        let longer = source + "\n"
+        let reason = try #require(roomier.oversizeReason(for: longer))
+        #expect(reason == .utf16LengthExceeded(actual: 22, limit: 21))
+        #expect(reason.description == "UTF-16 length 22 exceeded limit 21")
+        #expect(try await roomier.codeMapCaptures(in: longer, language: .swift).isEmpty)
+
+        // One UTF-8 byte over, with the UTF-16 length still at its limit.
+        limits.maxUTF8ByteCount = 24
+        #expect(limits.oversizeReason(for: source) == .utf8SizeExceeded(actual: 25, limit: 24))
+    }
+
     @Test func codeMapRangesAreValidWithEmoji() async throws {
         let content = "class Greeter:\n    \"\"\"👋 docs\"\"\"\n    def wave(self):\n        return \"👋🏽\"\n"
         let parser = try SyntaxParser.standard()

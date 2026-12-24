@@ -32,8 +32,23 @@ import tree_sitter // for TSLanguage
 /// ``codeMapCaptures(in:language:)`` return `[]`,
 /// ``parseSummary(of:language:)`` returns `nil` (matching RepoPrompt's
 /// behavior). Use ``oversizeReason(for:)`` to learn why content was refused.
+///
+/// An empty result alone does not say why it is empty: the content may be over
+/// a limit, or may simply contain nothing the query captures. Highlighting has
+/// an additional limit, ``SyntaxInputLimits/highlightMaxLineCount``, that
+/// ``oversizeReason(for:)`` does not report.
+///
+/// ## Lifetime
+///
+/// Reuse one parser rather than creating one per file: it keeps grammar
+/// wrappers and compiled queries for as long as it lives. It keeps no source
+/// text or syntax trees, so each call parses its whole input again and the
+/// results remain valid after the parser is gone. Calls do not check for task
+/// cancellation; check it before calling if a newer edit has made the work
+/// obsolete.
 public actor SyntaxParser {
-    /// The input-size thresholds this parser enforces.
+    /// The input-size thresholds this parser enforces, fixed at creation. To use
+    /// other limits, create another parser.
     public nonisolated let limits: SyntaxInputLimits
 
     private nonisolated let registrationsByLanguage: [LanguageID: SyntaxLanguageRegistration]
@@ -107,7 +122,12 @@ public actor SyntaxParser {
     }
 
     /// Returns a reason if the provided content should skip tree-sitter
-    /// parsing, or `nil` when it is within all limits.
+    /// parsing, or `nil` when it is within the general parse limits.
+    ///
+    /// This measures the content on the caller's thread, without waiting for
+    /// the actor. It does not consider
+    /// ``SyntaxInputLimits/highlightMaxLineCount``, so ``captures(in:language:)``
+    /// can return `[]` for size even when this returns `nil`.
     public nonisolated func oversizeReason(for content: String) -> SyntaxOversizeReason? {
         limits.oversizeReason(for: content)
     }
@@ -116,9 +136,12 @@ public actor SyntaxParser {
 
     /// Parses content and returns a value-only summary.
     ///
-    /// - Returns: The summary, or `nil` when the content is oversized or
-    ///   parsing produced no root node (matching RepoPrompt's
-    ///   `parseSummary`).
+    /// A summary is not a syntax check: content with syntax errors normally
+    /// still produces a root node.
+    ///
+    /// - Returns: The summary, or `nil` when the content is oversized, the
+    ///   grammar is unavailable, or parsing produced no root node (matching
+    ///   RepoPrompt's `parseSummary`).
     /// - Throws: ``SyntaxParserError/unsupportedLanguage(_:)`` when the
     ///   language has no registration.
     public func parseSummary(of content: String, language: LanguageID) throws -> SyntaxTreeSummary? {
@@ -139,6 +162,11 @@ public actor SyntaxParser {
     }
 
     /// Whether parsing the content produces a root node.
+    ///
+    /// Do not use this to validate source code: it normally returns `true` for
+    /// content with syntax errors, and it returns `false` for oversized content.
+    ///
+    /// - Throws: The same errors as ``parseSummary(of:language:)``.
     public func parseSucceeds(_ content: String, language: LanguageID) throws -> Bool {
         try parseSummary(of: content, language: language)?.hasRootNode == true
     }
@@ -147,10 +175,15 @@ public actor SyntaxParser {
 
     /// Runs the language's highlight query and returns its captures.
     ///
+    /// Ranges are UTF-16 offsets into `content`; see ``SyntaxCapture``. Captures
+    /// can overlap, and one range can carry several names, so decide how your
+    /// theme combines them.
+    ///
     /// Behavior (matching RepoPrompt's `highlight`):
     /// - Content over ``SyntaxInputLimits/highlightMaxLineCount`` lines, or
     ///   over the general parse limits, returns `[]`.
-    /// - A language registered without a highlight query returns `[]`.
+    /// - A language registered without a highlight query, or whose grammar is
+    ///   unavailable, returns `[]`.
     /// - A highlight query that fails to compile throws, unless the
     ///   registration tolerates highlight failure, in which case `[]` is
     ///   returned. The compilation result (success or failure) is cached.
@@ -197,8 +230,13 @@ public actor SyntaxParser {
 
     /// Runs the language's code-map query and returns its captures.
     ///
+    /// Ranges are UTF-16 offsets into `content`; see ``SyntaxCapture``.
+    ///
     /// Behavior (matching RepoPrompt's `codeMap`): oversized content returns
-    /// `[]`; a missing or non-compiling code-map query throws.
+    /// `[]`, as does an unavailable grammar; otherwise a missing or
+    /// non-compiling code-map query throws. Because size is checked first, use
+    /// ``supportsCodeMap(_:)`` rather than a successful call to detect support.
+    /// ``SyntaxInputLimits/highlightMaxLineCount`` does not apply.
     ///
     /// - Throws: ``SyntaxParserError/unsupportedLanguage(_:)``,
     ///   ``SyntaxParserError/missingQuery(_:_:)``, or

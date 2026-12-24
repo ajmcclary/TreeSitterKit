@@ -6,8 +6,18 @@ import LanguageKit
 /// `name` is the tree-sitter capture name without the leading `@` (e.g.
 /// `"keyword"`, `"function.builtin"`, `"definition.method"`). `range` is an
 /// `NSRange` in **UTF-16 code units** of the source string the capture was
-/// produced from -- directly usable with `NSAttributedString`,
-/// `NSString`-based APIs, and `Range(_:in:)` bridging back to `String.Index`.
+/// produced from -- directly usable with `NSAttributedString` and
+/// `NSString`-based APIs, or convertible with `Range(_:in:)`.
+///
+/// Apply a range only to the exact string that was parsed. Captures do not
+/// track edits, and a Unicode-normalized or line-ending-converted copy can
+/// place the same text at different offsets.
+///
+/// Boundaries come from the grammar, which knows nothing of Swift `Character`s.
+/// A capture can end between the `\r` and `\n` of a CRLF line break, and
+/// `Range(_:in:)` can return `nil` for such a range, so handle `nil` instead of
+/// force-unwrapping. `NSString.substring(with:)` works in UTF-16 code units and
+/// needs no such alignment.
 public struct SyntaxCapture: Hashable, Sendable {
     /// The capture name from the query (without the leading `@`).
     public let name: String

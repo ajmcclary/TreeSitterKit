@@ -2,13 +2,25 @@ import Foundation
 
 /// Why a piece of content was refused for tree-sitter parsing.
 ///
-/// The associated `actual` values report the measured size; `limit` reports
-/// the threshold that was exceeded.
+/// `limit` is the configured threshold, which is itself still allowed. Only the
+/// first failed check is reported, so content may exceed other limits too.
 public enum SyntaxOversizeReason: Hashable, Sendable, CustomStringConvertible {
+    /// The content has more than `limit` lines.
+    ///
+    /// Counting stops at the first line past the limit, so `actual` is a lower
+    /// bound rather than the content's total line count.
     case lineCountExceeded(actual: Int, limit: Int)
+
+    /// The content is longer than `limit` UTF-16 code units; `actual` is its
+    /// full length in the same unit.
     case utf16LengthExceeded(actual: Int, limit: Int)
+
+    /// The content is larger than `limit` UTF-8 bytes; `actual` is its full
+    /// size in the same unit.
     case utf8SizeExceeded(actual: Int, limit: Int)
 
+    /// An English diagnostic for logs. Switch over the cases to make decisions
+    /// or to build user-facing text.
     public var description: String {
         switch self {
         case .lineCountExceeded(let actual, let limit):
@@ -26,21 +38,38 @@ public enum SyntaxOversizeReason: Hashable, Sendable, CustomStringConvertible {
 /// ``standard`` reproduces RepoPrompt's `SyntaxManager` limits exactly
 /// (`parseLineLimit` 25 000, `parseUTF16Limit` 1 500 000, `parseUTF8Limit`
 /// 5 000 000, plus the separate 5 000-line early bail applied only to
-/// highlighting).
+/// highlighting). Those numbers are an editor's responsiveness trade-off, not
+/// tree-sitter constraints; choose your own when your inputs or latency budget
+/// differ.
+///
+/// Every limit is inclusive: content exactly at a limit is parsed, and content
+/// one unit past it is refused. The limits use different units, so multibyte
+/// text reaches them at different points: `"👋"` is one `Character`, 2 UTF-16
+/// code units, and 4 UTF-8 bytes.
+///
+/// Set the line limits to positive values. To turn highlighting off, skip the
+/// call rather than setting ``highlightMaxLineCount`` to zero.
 public struct SyntaxInputLimits: Hashable, Sendable {
-    /// Maximum number of lines (`\n`, `\r`, and `\r\n` all count as one line
-    /// break) before parsing is refused.
+    /// The most lines that content may have and still be parsed.
+    ///
+    /// `\n`, `\r`, and `\r\n` each count as one line break. A trailing line
+    /// break starts another line, so `"a\n"` counts as two.
     public var maxLineCount: Int
 
-    /// Maximum content length in UTF-16 code units before parsing is refused.
+    /// The greatest length, in UTF-16 code units (`content.utf16.count`), that
+    /// is still parsed. ``SyntaxCapture/range`` uses the same unit.
     public var maxUTF16Length: Int
 
-    /// Maximum content size in UTF-8 bytes before parsing is refused.
+    /// The greatest size, in UTF-8 bytes (`content.utf8.count`), that is still
+    /// parsed.
     public var maxUTF8ByteCount: Int
 
     /// Line count above which ``SyntaxParser/captures(in:language:)`` returns
     /// an empty result without parsing (a cheaper, stricter guard applied to
     /// highlighting only -- code-map extraction is not subject to it).
+    ///
+    /// Lines are counted as for ``maxLineCount``, which still applies as well.
+    /// ``oversizeReason(for:)`` does not check this limit.
     public var highlightMaxLineCount: Int
 
     /// RepoPrompt's shipping thresholds.
@@ -51,7 +80,16 @@ public struct SyntaxInputLimits: Hashable, Sendable {
         highlightMaxLineCount: 5_000
     )
 
-    /// Creates a custom set of limits.
+    /// Creates a custom set of limits. Each value is inclusive and is stored
+    /// without validation.
+    ///
+    /// To change only some thresholds, copy ``standard`` and modify the copy.
+    ///
+    /// - Parameters:
+    ///   - maxLineCount: Line limit for all parsing.
+    ///   - maxUTF16Length: Length limit in UTF-16 code units.
+    ///   - maxUTF8ByteCount: Size limit in UTF-8 bytes.
+    ///   - highlightMaxLineCount: Additional line limit for highlighting only.
     public init(
         maxLineCount: Int,
         maxUTF16Length: Int,
@@ -65,7 +103,10 @@ public struct SyntaxInputLimits: Hashable, Sendable {
     }
 
     /// Returns a reason if the provided content should skip tree-sitter
-    /// parsing, or `nil` when the content is within all limits.
+    /// parsing, or `nil` when the content is within the general parse limits.
+    ///
+    /// ``highlightMaxLineCount`` is not considered, so `nil` does not guarantee
+    /// that ``SyntaxParser/captures(in:language:)`` will parse the content.
     ///
     /// Checks are ordered exactly as RepoPrompt's implementation: UTF-8 byte
     /// size first, then UTF-16 length, then line count.
